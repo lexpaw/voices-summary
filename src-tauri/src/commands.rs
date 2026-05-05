@@ -105,19 +105,19 @@ pub fn list_logs(state: tauri::State<'_, Arc<AppState>>) -> Result<Vec<LogEntry>
 }
 
 #[tauri::command]
-pub fn open_path(
+pub async fn open_path(
     state: tauri::State<'_, Arc<AppState>>,
     kind: String,
     id: Option<String>,
 ) -> Result<(), String> {
-    let path = resolve_open_path(state.inner(), &kind, id.as_deref()).map_err(|error| error.to_string())?;
+    let path = resolve_open_path(state.inner(), &kind, id.as_deref()).await.map_err(|error| error.to_string())?;
     open_with_shell(path).map_err(|error| error.to_string())
 }
 
-fn resolve_open_path(state: &Arc<AppState>, kind: &str, id: Option<&str>) -> AppResult<PathBuf> {
+async fn resolve_open_path(state: &Arc<AppState>, kind: &str, id: Option<&str>) -> AppResult<PathBuf> {
     match kind {
-        "data_dir" => Ok(PathBuf::from(state.config.blocking_get().data_dir)),
-        "output_dir" => Ok(PathBuf::from(state.config.blocking_get().output_dir)),
+        "data_dir" => Ok(PathBuf::from(state.config.get().await.data_dir)),
+        "output_dir" => Ok(PathBuf::from(state.config.get().await.output_dir)),
         "audio" | "transcript" | "summary" => {
             let id = id.ok_or_else(|| AppError::Path("缺少音频 ID".to_string()))?;
             let record = state
@@ -141,11 +141,24 @@ fn resolve_open_path(state: &Arc<AppState>, kind: &str, id: Option<&str>) -> App
 
 #[cfg(target_os = "windows")]
 fn open_with_shell(path: PathBuf) -> AppResult<()> {
+    // 检查路径是否存在
+    if !path.exists() {
+        // 如果是目录路径（没有文件扩展名），尝试创建它
+        if path.extension().is_none() {
+            std::fs::create_dir_all(&path)
+                .map_err(|e| AppError::Path(format!("无法创建目录: {}", e)))?;
+        } else {
+            return Err(AppError::Path(format!("路径不存在: {}", path.display())));
+        }
+    }
+
+    // 使用 explorer 打开路径
     std::process::Command::new("explorer")
-        .arg(path)
+        .arg(&path)
         .spawn()
-        .map(|_| ())
-        .map_err(AppError::from)
+        .map_err(|e| AppError::System(format!("无法打开路径: {}", e)))?;
+
+    Ok(())
 }
 
 #[cfg(not(target_os = "windows"))]

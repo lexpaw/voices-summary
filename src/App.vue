@@ -11,6 +11,7 @@ import type {
 } from "./types/models";
 
 type TabKey = "overview" | "records" | "settings" | "logs";
+type SettingsTabKey = "basic" | "device" | "providers" | "advanced";
 
 const tabs: { key: TabKey; label: string }[] = [
   { key: "overview", label: "总览" },
@@ -19,7 +20,15 @@ const tabs: { key: TabKey; label: string }[] = [
   { key: "logs", label: "日志" }
 ];
 
+const settingsTabs: { key: SettingsTabKey; label: string }[] = [
+  { key: "basic", label: "基本设置" },
+  { key: "device", label: "设备匹配" },
+  { key: "providers", label: "服务配置" },
+  { key: "advanced", label: "高级选项" }
+];
+
 const currentTab = ref<TabKey>("overview");
+const currentSettingsTab = ref<SettingsTabKey>("basic");
 const status = ref<AppStatus | null>(null);
 const records = ref<AudioRecord[]>([]);
 const logs = ref<LogEntry[]>([]);
@@ -411,8 +420,19 @@ onBeforeUnmount(() => {
       </section>
 
       <section v-else-if="currentTab === 'settings'" class="settings-view">
+        <div v-if="settings" class="tabs">
+          <button
+            v-for="tab in settingsTabs"
+            :key="tab.key"
+            :class="['tab', { 'tab--active': currentSettingsTab === tab.key }]"
+            @click="currentSettingsTab = tab.key"
+          >
+            {{ tab.label }}
+          </button>
+        </div>
+
         <form v-if="settings" class="settings-form" @submit.prevent="saveSettings">
-          <section class="panel">
+          <section v-if="currentSettingsTab === 'basic'" class="panel">
             <div class="panel__header"><h3>目录与扫描</h3></div>
             <label>
               数据目录
@@ -440,7 +460,7 @@ onBeforeUnmount(() => {
             </label>
           </section>
 
-          <section class="panel">
+          <section v-else-if="currentSettingsTab === 'device'" class="panel">
             <div class="panel__header"><h3>录音笔识别</h3></div>
             <label>
               VID
@@ -464,7 +484,7 @@ onBeforeUnmount(() => {
             </label>
           </section>
 
-          <section class="panel">
+          <section v-else-if="currentSettingsTab === 'providers'" class="panel">
             <div class="panel__header"><h3>转写服务</h3></div>
             <label>
               Base URL
@@ -480,7 +500,7 @@ onBeforeUnmount(() => {
             </label>
           </section>
 
-          <section class="panel">
+          <section v-if="currentSettingsTab === 'providers'" class="panel" style="margin-top: 20px;">
             <div class="panel__header"><h3>摘要服务</h3></div>
             <label>
               Base URL
@@ -496,7 +516,7 @@ onBeforeUnmount(() => {
             </label>
           </section>
 
-          <section class="panel">
+          <section v-else-if="currentSettingsTab === 'advanced'" class="panel">
             <div class="panel__header"><h3>处理策略</h3></div>
             <label>
               扫描间隔（秒）

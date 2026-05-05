@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: 代码检查
+    runs-on: windows-latest
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 设置 Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: 设置 Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Rust 缓存
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: 安装前端依赖
+        run: bun install
+
+      - name: 前端类型检查
+        run: bun run vue-tsc --noEmit --skipLibCheck
+
+      - name: Rust 格式检查
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+
+      - name: Rust Clippy 检查
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --all-features -- -D warnings
+
+      - name: Rust 编译检查
+        run: cargo check --manifest-path src-tauri/Cargo.toml --all-targets
+
+  build:
+    name: 构建测试
+    runs-on: windows-latest
+    needs: check
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 设置 Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: 设置 Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust 缓存
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: 安装前端依赖
+        run: bun install
+
+      - name: 构建前端
+        run: bun run build
+
+      - name: 构建 Tauri 应用（调试版）
+        run: bun run tauri:build -- --debug
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: voices-summary-debug-${{ github.sha }}
+          path: |
+            src-tauri/target/debug/voices-summary.exe
+            src-tauri/target/debug/bundle/
+          retention-days: 7

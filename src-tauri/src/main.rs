@@ -93,7 +93,20 @@ fn build_tray<R: tauri::Runtime>(app: &mut tauri::App<R>, state: Arc<AppState>) 
             }
             "open_data" => {
                 let data_dir = state.config.blocking_get().data_dir;
-                let _ = std::process::Command::new("explorer").arg(data_dir).spawn();
+                let path = PathBuf::from(&data_dir);
+
+                // 确保目录存在
+                if !path.exists() {
+                    if let Err(e) = std::fs::create_dir_all(&path) {
+                        eprintln!("无法创建数据目录: {}", e);
+                        return;
+                    }
+                }
+
+                // 打开目录
+                if let Err(e) = std::process::Command::new("explorer").arg(&path).spawn() {
+                    eprintln!("无法打开数据目录: {}", e);
+                }
             }
             "quit" => app.exit(0),
             _ => {}
@@ -177,10 +190,10 @@ fn list_logs(state: tauri::State<'_, Arc<AppState>>) -> Result<Vec<LogEntry>, St
 }
 
 #[tauri::command]
-fn open_path(
+async fn open_path(
     state: tauri::State<'_, Arc<AppState>>,
     kind: String,
     id: Option<String>,
 ) -> Result<(), String> {
-    voices_summary_lib::commands::open_path(state, kind, id)
+    voices_summary_lib::commands::open_path(state, kind, id).await
 }

@@ -14,10 +14,9 @@
       {
         "label": "main",
         "title": "Voices Summary",
-        "width": 1440,
-        "height": 960,
-        "minWidth": 1180,
-        "minHeight": 760,
+        "width": 900,
+        "height": 600,
+        "resizable": false,
         "visible": true
       }
     ],

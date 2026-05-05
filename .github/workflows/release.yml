@@ -1,0 +1,102 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '版本号（例如：v1.0.0）'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    name: 构建发布版本
+    runs-on: windows-latest
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 设置 Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: 设置 Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust 缓存
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: 安装前端依赖
+        run: bun install
+
+      - name: 构建前端
+        run: bun run build
+
+      - name: 构建 Tauri 应用（发布版）
+        run: bun run tauri:build
+
+      - name: 获取版本号
+        id: version
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "version=${{ inputs.version }}" >> $GITHUB_OUTPUT
+          else
+            echo "version=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
+          fi
+
+      - name: 创建发布说明
+        id: release_notes
+        shell: bash
+        run: |
+          cat > release_notes.md << 'EOF'
+          ## Voices Summary ${{ steps.version.outputs.version }}
+
+          ### 安装说明
+
+          1. 下载 `voices-summary_${{ steps.version.outputs.version }}_x64_en-US.msi` 安装包
+          2. 双击运行安装程序
+          3. 首次启动会在用户配置目录生成 `settings.json`
+          4. 根据需要修改配置文件中的转写和摘要服务地址
+
+          ### 系统要求
+
+          - Windows 10 或更高版本
+          - WebView2 Runtime（通常已预装）
+
+          ### 更新内容
+
+          请查看 [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md)
+          EOF
+
+      - name: 创建 GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.version }}
+          name: Voices Summary ${{ steps.version.outputs.version }}
+          body_path: release_notes.md
+          draft: false
+          prerelease: false
+          files: |
+            src-tauri/target/release/bundle/msi/*.msi
+            src-tauri/target/release/voices-summary.exe
+          fail_on_unmatched_files: false
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: voices-summary-release-${{ steps.version.outputs.version }}
+          path: |
+            src-tauri/target/release/voices-summary.exe
+            src-tauri/target/release/bundle/
+          retention-days: 30
